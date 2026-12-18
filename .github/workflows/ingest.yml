@@ -1,0 +1,38 @@
+name: Refresh catalog
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # daily, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the standalone ingest/ project is needed in this repository.
+defaults:
+  run:
+    working-directory: ingest
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ingest/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Build catalog
+        run: npm run ingest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # POST the catalog to the running site; its webhook upserts into SQLite without a rebuild.
+      - name: Notify site
+        if: vars.CATALOG_WEBHOOK_URL != ''
+        run: npm run notify
+        env:
+          CATALOG_WEBHOOK_URL: ${{ vars.CATALOG_WEBHOOK_URL }}
+          CATALOG_WEBHOOK_SECRET: ${{ secrets.CATALOG_WEBHOOK_SECRET }}

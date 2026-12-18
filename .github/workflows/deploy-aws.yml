@@ -1,0 +1,32 @@
+name: Deploy infrastructure to AWS
+
+# Amplify rebuilds the site by itself on every push to main (webhook). Run this only to create or
+# change the AWS stack (domain, env vars, table). Uses GitHub OIDC, so no AWS keys are stored.
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - name: Deploy
+        run: ./deploy/deploy.sh
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+          GH_ACCESS_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET }}
+          ADMIN_SCAN_SECRET: ${{ secrets.SCAN_SECRET }}
+          ADMIN_USERS: ${{ vars.ADMIN_USERS }}
+          DOMAIN_NAME: ${{ vars.DOMAIN_NAME || 'apps.nav.wiki' }}
+          BUDGET_EMAIL: ${{ vars.BUDGET_EMAIL }}

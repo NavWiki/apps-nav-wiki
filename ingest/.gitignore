@@ -1,0 +1,6 @@
+node_modules
+.env.local
+.env.example
+.cache
+data/catalog.json
+*.tsbuildinfo

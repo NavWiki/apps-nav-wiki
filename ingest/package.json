@@ -1,0 +1,20 @@
+{
+  "name": "navwiki-ingest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone GitHub Actions job: builds the NavWiki catalog and POSTs it to the running site.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "ingest": "tsx --env-file-if-exists=.env.local scripts/ingest.ts",
+    "notify": "tsx --env-file-if-exists=.env.local scripts/notify.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
