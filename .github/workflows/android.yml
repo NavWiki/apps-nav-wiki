@@ -27,7 +27,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - run: npm ci
 
       - name: Check the tag and the signing key
