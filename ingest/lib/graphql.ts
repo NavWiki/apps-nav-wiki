@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { githubToken } from "./auth";
+import { spendApi } from "./budget";
 import { cacheGet, cacheSet } from "./diskcache";
 import { GhError, pickAsset, sha256Of, type App, type Download, type Release } from "./github";
 import { PLATFORM_ORDER, type PlatformId } from "./platforms";
@@ -80,6 +81,7 @@ async function gql<T>(query: string, variables: Record<string, unknown> = {}, tt
   const key = "gql:" + createHash("sha1").update(query + JSON.stringify(variables)).digest("hex");
   const hit = cacheGet(key);
   if (hit && Date.now() - hit.at < ttl * 1000) return JSON.parse(hit.body) as T;
+  spendApi();
   const token = await githubToken();
   if (!token) throw new GhError(401, "graphql (no token)");
   try {

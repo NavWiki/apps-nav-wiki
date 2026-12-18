@@ -4,7 +4,9 @@ import { CONFIG_FILES, configPackage, playPackage, playUrl } from "./playstore";
 import type { CategoryId } from "./categories";
 import { githubToken } from "./auth";
 import { cacheGet, cacheSet } from "./diskcache";
+import { apiBudgetLeft, spendApi } from "./budget";
 import { PLATFORMS, type PlatformId, platformsFromAssets } from "./platforms";
+import { scenarioQuery, type SortMode } from "./scenarios";
 
 const API = "https://api.github.com";
 
@@ -50,6 +52,7 @@ export class GhError extends Error {
 async function gh<T>(path: string, revalidate = 3600, anonymous = false): Promise<T> {
   const hit = cacheGet(path);
   if (hit && Date.now() - hit.at < revalidate * 1000) return JSON.parse(hit.body) as T;
+  spendApi();
   const token = anonymous ? undefined : await githubToken();
   let res: Response;
   try {
@@ -115,9 +118,9 @@ export async function pmap<T, R>(items: T[], limit: number, fn: (t: T, index: nu
   return out;
 }
 
-async function search(q: string, perPage: number, page = 1, licensedOnly = true): Promise<App[]> {
+async function search(q: string, perPage: number, page = 1, licensedOnly = true, sort: SortMode = "stars"): Promise<App[]> {
   const data = await gh<{ items: unknown[] }>(
-    `/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${perPage}&page=${page}`,
+    `/search/repositories?q=${encodeURIComponent(q)}&sort=${sort}&order=desc&per_page=${perPage}&page=${page}`,
   );
   const apps = data.items.map(toApp);
   return licensedOnly ? apps.filter(isOpen) : apps;
@@ -131,20 +134,41 @@ export function pickAsset(assets: Asset[], id: PlatformId): Asset | undefined {
   return assets.find((a) => re.test(a.name) && !JUNK.test(a.name));
 }
 
-/** Candidate repos for a platform: `pages` x 100 results per topic. Used by the ingest job. */
-export async function discoverPlatform(id: PlatformId, pages = 2): Promise<App[]> {
+export interface DiscoveryOptions extends Pick<ScenarioFields, "minStars" | "maxStars" | "pushedDays"> {
+  pages?: number;
+  sort?: SortMode;
+  topics?: string[];
+}
+type ScenarioFields = {
+  minStars?: number;
+  maxStars?: number;
+  pushedDays?: number;
+};
+
+/** Candidate repos for a platform: `pages` x 100 results per topic, using the selected scenario's query. */
+export async function discoverPlatform(id: PlatformId, options: DiscoveryOptions = {}): Promise<App[]> {
   const p = PLATFORMS[id];
-  const jobs = p.topics.flatMap((t) => Array.from({ length: pages }, (_, k) => ({ t, page: k + 1 })));
+  const pages = options.pages ?? 2;
+  const topics = options.topics?.length ? options.topics : p.topics;
+  const jobs = topics.flatMap((t) => Array.from({ length: pages }, (_, k) => ({ t, page: k + 1 })));
   const lists: App[][] = [];
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const now = new Date();
   for (const j of jobs) {
+    // Stop before the hard budget: discovery is cheap, but the later icon/release work is not.
+    if (apiBudgetLeft() < 5) {
+      console.warn(`  API budget nearly exhausted; stopping ${id} discovery`);
+      break;
+    }
     // sequential + spaced: the search API allows ~30 requests/minute
     let got: App[] | null = null;
     for (let attempt = 1; attempt <= 3 && !got; attempt++) {
       try {
-        got = await search(`topic:${j.t} stars:>${p.minStars} archived:false fork:false`, 100, j.page);
+        const q = scenarioQuery(options, id, j.t, now);
+        got = await search(q, 100, j.page, true, options.sort ?? "stars");
       } catch (e) {
         console.warn(`  search ${id}/${j.t} p${j.page} failed (try ${attempt}): ${(e as Error).message}`);
+        if (apiBudgetLeft() < 5) break;
         await sleep(20_000);
       }
     }
