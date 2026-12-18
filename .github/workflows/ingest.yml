@@ -17,6 +17,10 @@ jobs:
   ingest:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Secrets cannot be used directly in step-level `if`, so expose them as job-level env.
+    env:
+      CATALOG_WEBHOOK_URL: ${{ secrets.CATALOG_WEBHOOK_URL }}
+      CATALOG_WEBHOOK_SECRET: ${{ secrets.CATALOG_WEBHOOK_SECRET }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -31,8 +35,5 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # POST the catalog to the running site; its webhook upserts into SQLite without a rebuild.
       - name: Notify site
-        if: vars.CATALOG_WEBHOOK_URL != ''
+        if: env.CATALOG_WEBHOOK_URL != ''
         run: npm run notify
-        env:
-          CATALOG_WEBHOOK_URL: ${{ vars.CATALOG_WEBHOOK_URL }}
-          CATALOG_WEBHOOK_SECRET: ${{ secrets.CATALOG_WEBHOOK_SECRET }}
